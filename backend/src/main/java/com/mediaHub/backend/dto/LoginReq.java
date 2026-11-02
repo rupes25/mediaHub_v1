@@ -5,14 +5,12 @@ import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
-import java.time.LocalDate;
-
 @Data
 @AllArgsConstructor
 @NoArgsConstructor
 public class LoginReq {
     @NotBlank(message = "Email or username is required.")
-    private String email;
+    private String usernameOrEmail;
 
     @NotBlank(message = "Password is required.")
     @Size(min = 8,message = "Password should least contain 8 characters.")

@@ -6,22 +6,27 @@ import com.mediaHub.backend.dto.RegisterReq;
 import com.mediaHub.backend.dto.RegisterRes;
 import com.mediaHub.backend.model.User;
 import com.mediaHub.backend.repository.UserRepository;
+import com.mediaHub.backend.security.JwtService;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseCookie;
+import org.springframework.security.core.Authentication;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.util.Locale;
 import java.util.Optional;
+import java.util.UUID;
 
 @Service
 public class UserService {
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
     private final JwtService jwtService;
+
     private final boolean secureCookie;
 
     public UserService(
@@ -37,35 +42,33 @@ public class UserService {
     }
 
     public RegisterRes register(RegisterReq req, HttpServletResponse response) {
-//        to check whether the coming value has some actual value or not.
         String fullName = normalize(req.getFullName());
         String email = normalize(req.getEmail());
         String username = normalize(req.getUsername());
-        String password = normalize(req.getPassword());
 
-//        if the incoming value is null then return with a valid response.
-        if(fullName == null || email == null || username == null || req.getPassword() == null){
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"All fields are important.");
+        if (fullName == null || email == null || username == null
+                || req.getPassword() == null || req.getPassword().isBlank()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "All fields are important.");
         }
 
-//        checking whether if any other user exists with the provided email or username.
-        email= email.toLowerCase();
+        email = email.toLowerCase(Locale.ROOT);
+        username = username.toLowerCase(Locale.ROOT);
 
-        if(userRepository.existsByUsername(username) || userRepository.existsByEmail(email)){
-            throw new ResponseStatusException(HttpStatus.CONFLICT,"User already exists with this email or username.");
-
+        if (userRepository.existsByUsernameIgnoreCase(username) || userRepository.existsByEmailIgnoreCase(email)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "User already exists with this email or username.");
         }
 
         User user = new User();
-        user.setFullName(req.getFullName());
-        user.setEmail(req.getEmail());
-        user.setUsername(req.getUsername());
+        user.setFullName(fullName);
+        user.setEmail(email);
+        user.setUsername(username);
         user.setDateOfBirth(req.getDateOfBirth());
-        user.setPassword(
-                passwordEncoder.encode(password));
+        user.setPassword(passwordEncoder.encode(req.getPassword()));
 
         User savedUser = userRepository.save(user);
 
+
+        //yaha pe ye fn call ho rha hai aur token generate hoke cookie me set ho rha hai.
         setTokenCookie(savedUser, response);
         return mapToDto(savedUser,"User registered successfully.");
 
@@ -75,29 +78,60 @@ public class UserService {
 
 
 
-    public LoginRes login(LoginReq req,HttpServletResponse response){
-        String emailOrUsername = normalize(req.getEmail());
+    public LoginRes login(LoginReq req, HttpServletResponse response) {
+        String emailOrUsername = normalize(req.getUsernameOrEmail());
 
-        if(emailOrUsername == null || req.getPassword() == null){
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Invalid login credentials.");
+        if (emailOrUsername == null || req.getPassword() == null) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Invalid login credentials."
+            );
         }
 
-        emailOrUsername = emailOrUsername.toLowerCase();
+        emailOrUsername = emailOrUsername.toLowerCase(Locale.ROOT);
 
-       Optional<User> user = userRepository.findByEmail(emailOrUsername);
-       if (user.isEmpty()){
-           user = userRepository.findByUsername(emailOrUsername);
-       }
+        Optional<User> user = userRepository.findByEmailIgnoreCase(emailOrUsername);
 
-       if (!req.getPassword().equals(user.get().getPassword())){
-           throw new ResponseStatusException(HttpStatus.UNAUTHORIZED,"Invalid login credentials.");
-       }
+        if (user.isEmpty()) {
+            user = userRepository.findByUsernameIgnoreCase(emailOrUsername);
+        }
 
-       LoginRes res = new LoginRes();
-       res.setMessage("Login successfully.");
-       return res;
+        if (user.isEmpty() ||
+                !passwordEncoder.matches(
+                        req.getPassword(),
+                        user.get().getPassword()
+                )) {
 
+            throw new ResponseStatusException(
+                    HttpStatus.UNAUTHORIZED,
+                    "Invalid login credentials."
+            );
+        }
+
+        User authenticatedUser = user.get();
+
+        // Generate JWT and set cookie after successful login.
+        setTokenCookie(authenticatedUser, response);
+
+        LoginRes res = new LoginRes();
+        res.setMessage("Login successful.");
+
+        return res;
     }
+
+    public RegisterRes getAuthenticatedUser(Authentication authentication) {
+        UUID userId;
+        try {
+            userId = UUID.fromString(authentication.getName());
+        } catch (IllegalArgumentException exception) {
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Invalid authentication token.");
+        }
+
+        User user = userRepository.findById(userId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "User account was not found."));
+        return mapToDto(user, "Profile loaded.");
+    }
+
 
 
 
@@ -131,28 +165,6 @@ public class UserService {
 
         response.addHeader(HttpHeaders.SET_COOKIE, cookie.toString());
     }
-
-//    public RegisterRes getProfile(Authentication authentication) {
-//        User user = userRepository.findById(authentication.getName())
-//                .orElseThrow(() -> new ResponseStatusException(
-//                        HttpStatus.UNAUTHORIZED, "User account was not found."
-//                ));
-//        return mapToDto(user, "Profile loaded.");
-//    }
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 
 
         private String normalize(String value){

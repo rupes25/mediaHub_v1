@@ -1,4 +1,4 @@
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import api from "../api/axios";
 import "../css/commonCSS/Login.css";
 import { useState } from "react";
@@ -7,6 +7,7 @@ import { useState } from "react";
 const Login = () => {
 
   const navigate = useNavigate();
+  const location = useLocation();
 
   const [usernameOrEmail, setUsernameOrEmail] = useState('')
   const [password, setPassword] = useState('')
@@ -19,18 +20,16 @@ const Login = () => {
         password
       })
 
-      console.log(response.message);
-      alert("Login successful");
+      alert(response.data.message);
 
       setUsernameOrEmail('')
       setPassword('')
-      navigate('/home')
+      navigate(location.state?.from?.pathname ?? "/home", { replace: true });
       
 
     }
     catch(err){
-      console.log(err.message);
-      alert("Error in login.")
+      alert(err.response?.data?.detail ?? "Login failed. Please check your credentials.");
     }
   }
 

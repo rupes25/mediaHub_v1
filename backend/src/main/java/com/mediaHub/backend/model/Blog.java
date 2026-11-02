@@ -1,9 +1,6 @@
 package com.mediaHub.backend.model;
 
-import jakarta.persistence.Entity;
-import jakarta.persistence.GeneratedValue;
-import jakarta.persistence.GenerationType;
-import jakarta.persistence.Id;
+import jakarta.persistence.*;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
@@ -54,6 +51,9 @@ public class Blog {
             @NotBlank(message = "Image URL cannot be empty")
                     String
             > images;
+
+    @JoinColumn(name = "user_id",nullable = false)
+    private User user;
 
 
 }

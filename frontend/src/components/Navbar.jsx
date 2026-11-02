@@ -18,7 +18,7 @@ const Navbar = () => {
       const fetchUserDetails = async ()=>{
        try{
          const response = await api.get('/check-auth')
-        setUser(response.data.user);
+        setUser(response.data);
        }
        catch(err){
         console.log(err.message);

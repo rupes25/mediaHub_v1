@@ -10,7 +10,7 @@ import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
-import org.springframework.beans.factory.annotation.Value;
+import com.mediaHub.backend.security.JwtService;
 
 @Configuration
 //ye securities ko handle krne ke liye hai like password kaise hash hoga , kaun sa endpoint kaise use hoga like kiske liye authorization ki need hogi aur kiske liye nhi ye sb chiz.
@@ -19,26 +19,27 @@ public class SecurityConfig {
     @Bean
     public SecurityFilterChain securityFilterChain(
             HttpSecurity http,
-            @Value("${JWT_SECRET}") String jwtSecret
+            JwtService jwtService
     ) throws Exception {
 
         http
-                .cors(Customizer.withDefaults())
-                .csrf(AbstractHttpConfigurer::disable)
+                .cors(Customizer.withDefaults()) //Iska kaam hai Spring Security ke andar CORS support enable karna. CorsConfig rules banata hai aur http.cors() Spring Security mein un rules ko activate karta hai.
 
-                .httpBasic(AbstractHttpConfigurer::disable)
-                .formLogin(AbstractHttpConfigurer::disable)
+                .csrf(AbstractHttpConfigurer::disable) //CSRF (Cross-Site Request Forgery) ek attack hai jisme attacker kisi logged-in user ke browser se unwanted request karwa sakta hai.
+
+                .httpBasic(AbstractHttpConfigurer::disable)//Spring Security ka default HTTP Basic authentication disable karta hai.
+
+                .formLogin(AbstractHttpConfigurer::disable) //Spring Security ka default login form disable karta hai. Tum apna React login page use kar rahe ho.
 
                 .sessionManagement(session ->
-                        session.sessionCreationPolicy(SessionCreationPolicy.STATELESS)
+                        session.sessionCreationPolicy(SessionCreationPolicy.STATELESS) //STATELESS ka matlab Spring Security server-side HTTP session maintain nahi karega. Har request mein client ko apna JWT token bhejna hoga.
                 )
 
                 .authorizeHttpRequests(auth -> auth
-                        .requestMatchers("/api/auth/login/profile").authenticated()
-                        .requestMatchers("/api/auth/**").permitAll()
-                        .anyRequest().authenticated()
+                        .requestMatchers("/api/users/login", "/api/users/register", "/api/users/logout").permitAll()
+                        .anyRequest().authenticated() //Baaki sabhi endpoints par authentication required.
                 )
-                .addFilterBefore(new JwtAuthenticationFilter(jwtSecret), UsernamePasswordAuthenticationFilter.class);
+                .addFilterBefore(new JwtAuthenticationFilter(jwtService), UsernamePasswordAuthenticationFilter.class);
 
         return http.build();
     }
